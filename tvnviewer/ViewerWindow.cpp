@@ -29,6 +29,7 @@
 
 #include "FsWarningDialog.h"
 #include "NamingDefs.h"
+#include "ScaleManager.h"
 #include "TvnViewer.h"
 #include "ViewerWindow.h"
 
@@ -1096,7 +1097,7 @@ void ViewerWindow::onBell()
   MessageBeep(MB_ICONASTERISK);
 }
 
-Rect ViewerWindow::calculateDefaultSize(bool *desktopFits)
+Rect ViewerWindow::calculateDefaultSize(bool fitIfNeeded, bool *desktopFits)
 {
   // Get work area.
   Rect defaultRect;
@@ -1118,9 +1119,9 @@ Rect ViewerWindow::calculateDefaultSize(bool *desktopFits)
 
   const int workWidth = defaultRect.getWidth();
   const int workHeight = defaultRect.getHeight();
-  const Rect viewerRect = m_dsktWnd.getViewerGeometry();
+  Rect viewerRect = m_dsktWnd.getViewerGeometry();
   const int toolbarHeight = m_toolbar.isVisible() ? m_toolbar.getHeight() - 1 : 0;
-  RECT windowRect = { 0, 0, viewerRect.getWidth(), viewerRect.getHeight() + toolbarHeight };
+  RECT windowRect = { 0, 0, 0, toolbarHeight };
   if (!AdjustWindowRectEx(&windowRect, getStyle(), FALSE, getExStyle())) {
     int borderWidth, borderHeight;
     getBorderSize(&borderWidth, &borderHeight);
@@ -1128,11 +1129,17 @@ Rect ViewerWindow::calculateDefaultSize(bool *desktopFits)
     windowRect.bottom += borderHeight;
   }
 
-  const int requiredWidth = windowRect.right - windowRect.left;
-  const int requiredHeight = windowRect.bottom - windowRect.top;
-  *desktopFits = requiredWidth <= workWidth && requiredHeight <= workHeight;
-  const int width = min(requiredWidth, workWidth);
-  const int height = min(requiredHeight, workHeight);
+  const int chromeWidth = windowRect.right - windowRect.left;
+  const int chromeHeight = windowRect.bottom - windowRect.top;
+  const Rect viewport(max(1, workWidth - chromeWidth), max(1, workHeight - chromeHeight));
+  *desktopFits = viewerRect.getWidth() <= viewport.getWidth() &&
+                 viewerRect.getHeight() <= viewport.getHeight();
+  if (!*desktopFits && fitIfNeeded && viewerRect.getWidth() > 0 && viewerRect.getHeight() > 0) {
+    // Use the renderer's rounding so the initial viewport has no unused pixels.
+    viewerRect = ScaleManager::fitDesktop(viewerRect, viewport);
+  }
+  const int width = min(viewerRect.getWidth() + chromeWidth, workWidth);
+  const int height = min(viewerRect.getHeight() + chromeHeight, workHeight);
   defaultRect.setWidth(width);
   defaultRect.setHeight(height);
   defaultRect.move((workWidth - width) / 2, (workHeight - height) / 2);
@@ -1226,13 +1233,16 @@ void ViewerWindow::adjustWindowSize()
   // If size isn't changed by user, then adjust size.
   if (!m_sizeIsChanged) {
     if (!m_isFullScr && hasDesktop) {
+      const bool checkInitialScale = m_isConnected && !m_initialScaleChecked;
+      const bool canEnableAutoFit = checkInitialScale && m_conConf->canAutoFitOnConnect();
       bool desktopFits;
-      const Rect defaultSize = calculateDefaultSize(&desktopFits);
+      const Rect defaultSize = calculateDefaultSize(
+          canEnableAutoFit || m_conConf->isFitWindowEnabled(), &desktopFits);
 
       // The framebuffer arrives asynchronously. Choose startup zoom once it is available.
-      if (m_isConnected && !m_initialScaleChecked) {
+      if (checkInitialScale) {
         m_initialScaleChecked = true;
-        if (!desktopFits && m_conConf->canAutoFitOnConnect()) {
+        if (!desktopFits && canEnableAutoFit) {
           m_conConf->fitWindow(true);
           applySettings();
         }

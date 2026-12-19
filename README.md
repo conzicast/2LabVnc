@@ -20,7 +20,7 @@ See sections 11 and 12 of the [GNU GPLv2 license](LICENSE).
 
 - Mandatory Tight RFB tunnel (`CNSG/AESGCM03`) for every 2LabVnc Server session
 - Viewer compatibility with classic TightVNC and standard VNC authentication
-- The Viewer fits oversized desktops on connection and honors zoom settings saved in `.vnc` profiles
+- The Viewer fits oversized desktops on connection, sizes the initial window to the scaled image, and honors zoom settings saved in `.vnc` profiles
 - Pinned SHA-256 server fingerprint checked before any password proof is sent
 - Two separate passwords for full control and view-only access, with one Viewer prompt
 - AES-256-GCM with separate keys and nonce sequences in each direction

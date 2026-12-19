@@ -127,7 +127,7 @@ protected:
   // function return default rect of viewer window:
   // if size of remote screen is more local desktop, then return rect of desktop
   // else return rect of remote screen + border
-  Rect calculateDefaultSize(bool *desktopFits);
+  Rect calculateDefaultSize(bool fitIfNeeded, bool *desktopFits);
 
   LogWriter m_logWriter;
 

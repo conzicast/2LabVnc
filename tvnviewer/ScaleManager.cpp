@@ -37,9 +37,9 @@ ScaleManager::ScaleManager()
 {
 }
 
-int ScaleManager::sDiv(int x, int y) const
+int ScaleManager::sDiv(LONGLONG x, int y)
 {
-  return (x + y - 1) / y;
+  return static_cast<int>((x + y - 1) / y);
 }
 
 void ScaleManager::setScreenResolution(int maxWidth, int maxHeight)
@@ -84,26 +84,43 @@ void ScaleManager::setWindow(Rect *rcWnd)
   setStartPoint(m_xStart, m_yStart);
 }
 
+void ScaleManager::getFitScale(const Rect &viewport, int desktopWidth, int desktopHeight,
+                               int *numerator, int *denominator)
+{
+  const int width = viewport.getWidth();
+  const int height = viewport.getHeight();
+  if (static_cast<LONGLONG>(width) * desktopHeight <=
+      static_cast<LONGLONG>(height) * desktopWidth) {
+    *numerator = width;
+    *denominator = desktopWidth;
+  } else {
+    *numerator = height;
+    *denominator = desktopHeight;
+  }
+}
+
+Rect ScaleManager::fitDesktop(const Rect &desktop, const Rect &viewport)
+{
+  int numerator, denominator;
+  getFitScale(viewport, desktop.getWidth(), desktop.getHeight(), &numerator, &denominator);
+  return Rect(sDiv(static_cast<LONGLONG>(desktop.getWidth()) * numerator, denominator),
+              sDiv(static_cast<LONGLONG>(desktop.getHeight()) * numerator, denominator));
+}
+
 Rect ScaleManager::calcScaled(const Rect *rcViewed, bool bCent)
 {
   Rect rcScaled;
   // calculate scaled window from viewed
   rcScaled.setRect(rcViewed);
   int scale = m_scale;
-  int denomeratorScale = DEFAULT_SCALE_DENOMERATOR;
+  int denominator = DEFAULT_SCALE_DENOMERATOR;
   if (m_scale == -1) {
-    if (m_rcWindow.getWidth() * m_scrHeight <= m_rcWindow.getHeight() * m_scrWidth) {
-      scale = m_rcWindow.getWidth();
-      denomeratorScale = m_scrWidth;
-    } else {
-      scale = m_rcWindow.getHeight();
-      denomeratorScale = m_scrHeight;
-    }
+    getFitScale(m_rcWindow, m_scrWidth, m_scrHeight, &scale, &denominator);
   }
-  rcScaled.left = rcScaled.left * scale / denomeratorScale;
-  rcScaled.top = rcScaled.top * scale / denomeratorScale;
-  rcScaled.right = sDiv(rcScaled.right * scale, denomeratorScale);
-  rcScaled.bottom = sDiv(rcScaled.bottom * scale, denomeratorScale);
+  rcScaled.left = static_cast<int>(static_cast<LONGLONG>(rcScaled.left) * scale / denominator);
+  rcScaled.top = static_cast<int>(static_cast<LONGLONG>(rcScaled.top) * scale / denominator);
+  rcScaled.right = sDiv(static_cast<LONGLONG>(rcScaled.right) * scale, denominator);
+  rcScaled.bottom = sDiv(static_cast<LONGLONG>(rcScaled.bottom) * scale, denominator);
 
   if (bCent) {
     if (m_rcWindow.getWidth() > rcScaled.getWidth()) {
@@ -245,19 +262,13 @@ POINTS ScaleManager::transformDispToScr(int xPoint, int yPoint) const
   yPoint -= m_iCentY;
 
   int scale = m_scale;
-  int denomeratorScale = DEFAULT_SCALE_DENOMERATOR;
+  int denominator = DEFAULT_SCALE_DENOMERATOR;
   if (m_scale == -1) {
-    if (m_rcWindow.getWidth() * m_scrHeight <= m_rcWindow.getHeight() * m_scrWidth) {
-      scale = m_rcWindow.getWidth();
-      denomeratorScale = m_scrWidth;
-    } else {
-      scale = m_rcWindow.getHeight();
-      denomeratorScale = m_scrHeight;
-    }
+    getFitScale(m_rcWindow, m_scrWidth, m_scrHeight, &scale, &denominator);
   }
 
-  xPoint = xPoint * denomeratorScale / scale;
-  yPoint = yPoint * denomeratorScale / scale;
+  xPoint = static_cast<int>(static_cast<LONGLONG>(xPoint) * denominator / scale);
+  yPoint = static_cast<int>(static_cast<LONGLONG>(yPoint) * denominator / scale);
 
   POINTS pt;
   pt.x = static_cast<SHORT>(xPoint + m_rcViewed.left);

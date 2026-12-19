@@ -71,10 +71,12 @@ public:
   // transform display coordinate to screen
   POINTS transformDispToScr(int xPoint, int yPoint) const;
 
+  static Rect fitDesktop(const Rect &desktop, const Rect &viewport);
+
   static const int DEFAULT_SCALE_DENOMERATOR = 100;
 protected:
   // This method return round to up of (x/y).
-  int sDiv(int x, int y) const;
+  static int sDiv(LONGLONG x, int y);
 
   // size of window with frame buffer
   Rect m_rcWindow;
@@ -98,6 +100,8 @@ protected:
   int m_scale;
 
 private:
+  static void getFitScale(const Rect &viewport, int desktopWidth, int desktopHeight,
+                          int *numerator, int *denominator);
   Rect calcScaled(const Rect *rcViewed, bool bCent);
   void keepAspectRatio(Rect *rc) const;
 

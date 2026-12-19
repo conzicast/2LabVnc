@@ -355,8 +355,8 @@ void DesktopWindow::setClipboardData(const StringStorage * strText)
 void DesktopWindow::doDraw(DeviceContext *dc)
 {
   AutoLock al(&m_bufferLock);
-  int fbWidth  = m_framebuffer.getDimension().width;
-  int fbHeight = m_framebuffer.getDimension().height;
+  const int fbWidth = m_serverDimension.width;
+  const int fbHeight = m_serverDimension.height;
 
   if (!fbWidth || !fbHeight) {
     Graphics graphics(dc);
@@ -642,7 +642,8 @@ void DesktopWindow::setNewFramebuffer(const FrameBuffer *framebuffer)
                                   &framebuffer->getPixelFormat(), 
                                   getHWnd());
       m_framebuffer.setColor(0, 0, 0);
-      m_scManager.setScreenResolution(dimension.width, dimension.height);
+      // The DIB allocation is padded. Only the server's pixels belong in the viewport.
+      m_scManager.setScreenResolution(m_serverDimension.width, m_serverDimension.height);
     } else {
       // If size of remote frame buffer is (0, 0), then fill viewer.
       // Otherwise user might think that everything hangs.
@@ -717,12 +718,12 @@ POINTS DesktopWindow::getViewerCoord(long xPos, long yPos)
 
 Rect DesktopWindow::getViewerGeometry()
 {
+  AutoLock al(&m_bufferLock);
   Rect viewerRect;
   viewerRect.setHeight(m_scManager.getVertPoints());
   viewerRect.setWidth(m_scManager.getHorzPoints());
   if (viewerRect.area() == 0) {
-    viewerRect.setWidth(m_framebuffer.getDimension().width);
-    viewerRect.setHeight(m_framebuffer.getDimension().height);
+    return m_serverDimension.getRect();
   }
   return viewerRect;
 }
@@ -730,7 +731,7 @@ Rect DesktopWindow::getViewerGeometry()
 Rect DesktopWindow::getFrameBufferGeometry()
 {
   AutoLock al(&m_bufferLock);
-  return m_framebuffer.getDimension().getRect();
+  return m_serverDimension.getRect();
 }
 
 void DesktopWindow::getServerGeometry(Rect *rect, int *pixelsize)
