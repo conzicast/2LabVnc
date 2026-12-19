@@ -264,7 +264,7 @@ void ViewerCmdLine::parseOptionsFile(const StringStorage &pathToIniFile)
   }
   
   sm.setApplicationName(_T("options"));
-  m_conConf->loadFromStorage(&sm);
+  m_conConf->loadFromStorage(&sm, true);
   m_conData->loadTransferFolders(sm);
 }
 

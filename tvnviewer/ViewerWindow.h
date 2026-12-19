@@ -127,7 +127,7 @@ protected:
   // function return default rect of viewer window:
   // if size of remote screen is more local desktop, then return rect of desktop
   // else return rect of remote screen + border
-  Rect calculateDefaultSize();
+  Rect calculateDefaultSize(bool *desktopFits);
 
   LogWriter m_logWriter;
 
@@ -162,6 +162,7 @@ protected:
 
   // Flag is set after recv first message WM_SIZING.
   bool m_sizeIsChanged;
+  bool m_initialScaleChecked;
   // Flag is set, if toolbar is visible.
   bool m_bToolBar;
   // It is scale of viewer window in percent.

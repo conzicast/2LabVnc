@@ -36,7 +36,7 @@ ConnectionConfig::ConnectionConfig()
   m_requestSharedSession(true), m_deiconifyOnRemoteBell(false),
   m_isClipboardEnabled(true),
   m_customCompressionLevel(-1), m_jpegCompressionLevel(6),
-  m_fitWindow(false), m_requestShapeUpdates(true),
+  m_fitWindow(false), m_hasExplicitScale(false), m_requestShapeUpdates(true),
   m_ignoreShapeUpdates(false), m_scaleNumerator(1), m_scaleDenominator(1),
   m_localCursor(DOT_CURSOR), m_allowedCopyRect(true)
 {
@@ -67,6 +67,7 @@ ConnectionConfig& ConnectionConfig::operator=(const ConnectionConfig& other)
   bool swapMouse;
   bool requestSharedSession;
   bool fitWindow;
+  bool hasExplicitScale;
   bool requestShapeUpdates;
   bool ignoreShapeUpdates;
   int localCursor;
@@ -87,6 +88,7 @@ ConnectionConfig& ConnectionConfig::operator=(const ConnectionConfig& other)
     swapMouse = other.m_swapMouse;
     requestSharedSession = other.m_requestSharedSession;
     fitWindow = other.m_fitWindow;
+    hasExplicitScale = other.m_hasExplicitScale;
     requestShapeUpdates = other.m_requestShapeUpdates;
     ignoreShapeUpdates = other.m_ignoreShapeUpdates;
     localCursor = other.m_localCursor;
@@ -108,6 +110,7 @@ ConnectionConfig& ConnectionConfig::operator=(const ConnectionConfig& other)
     m_swapMouse = swapMouse;
     m_requestSharedSession = requestSharedSession;
     m_fitWindow = fitWindow;
+    m_hasExplicitScale = hasExplicitScale;
     m_requestShapeUpdates = requestShapeUpdates;
     m_ignoreShapeUpdates = ignoreShapeUpdates;
     m_localCursor = localCursor;
@@ -293,6 +296,7 @@ void ConnectionConfig::setScale(int n, int d)
     AutoLock l(&m_cs);
     m_scaleNumerator = n;
     m_scaleDenominator = d;
+    m_hasExplicitScale = true;
   }
 }
 
@@ -324,12 +328,20 @@ void ConnectionConfig::fitWindow(bool enabled)
 {
   AutoLock l(&m_cs);
   m_fitWindow = enabled;
+  m_hasExplicitScale = true;
 }
 
 bool ConnectionConfig::isFitWindowEnabled()
 {
   AutoLock l(&m_cs);
   return m_fitWindow;
+}
+
+bool ConnectionConfig::canAutoFitOnConnect()
+{
+  AutoLock l(&m_cs);
+  return !m_hasExplicitScale && !m_fitWindow &&
+         m_scaleNumerator == m_scaleDenominator;
 }
 
 void ConnectionConfig::requestShapeUpdates(bool requestFlag)
@@ -413,7 +425,7 @@ bool ConnectionConfig::saveToStorage(SettingsManager *sm) const
   return saveAllOk;
 }
 
-bool ConnectionConfig::loadFromStorage(SettingsManager *sm)
+bool ConnectionConfig::loadFromStorage(SettingsManager *sm, bool preserveStoredScale)
 {
   AutoLock l(&m_cs);
 
@@ -436,7 +448,8 @@ bool ConnectionConfig::loadFromStorage(SettingsManager *sm)
   }
 
   TEST_FAIL(sm->getBoolean(_T("swapmouse"),        &m_swapMouse), loadAllOk);
-  TEST_FAIL(sm->getBoolean(_T("fitwindow"),        &m_fitWindow), loadAllOk);
+  const bool hasFitSetting = sm->getBoolean(_T("fitwindow"), &m_fitWindow);
+  TEST_FAIL(hasFitSetting, loadAllOk);
   TEST_FAIL(sm->getBoolean(_T("cursorshape"),      &m_requestShapeUpdates), loadAllOk);
   TEST_FAIL(sm->getBoolean(_T("noremotecursor"),   &m_ignoreShapeUpdates), loadAllOk);
 
@@ -445,8 +458,12 @@ bool ConnectionConfig::loadFromStorage(SettingsManager *sm)
   TEST_FAIL(sm->getInt(_T("compresslevel"),        &m_customCompressionLevel), loadAllOk);
   TEST_FAIL(sm->getInt(_T("quality"),              &m_jpegCompressionLevel), loadAllOk);
   TEST_FAIL(sm->getInt(_T("localcursor"),          &m_localCursor), loadAllOk);
-  TEST_FAIL(sm->getInt(_T("scale_den"),            &m_scaleDenominator), loadAllOk);
-  TEST_FAIL(sm->getInt(_T("scale_num"),            &m_scaleNumerator), loadAllOk);
+  const bool hasScaleDenominator = sm->getInt(_T("scale_den"), &m_scaleDenominator);
+  const bool hasScaleNumerator = sm->getInt(_T("scale_num"), &m_scaleNumerator);
+  TEST_FAIL(hasScaleDenominator && hasScaleNumerator, loadAllOk);
+  if (preserveStoredScale && (hasFitSetting || hasScaleDenominator || hasScaleNumerator)) {
+    m_hasExplicitScale = true;
+  }
 
   TEST_FAIL(sm->getInt(_T("local_cursor_shape"),   &m_localCursor), loadAllOk);
 

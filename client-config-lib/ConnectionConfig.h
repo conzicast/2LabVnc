@@ -144,6 +144,7 @@ public:
   void fitWindow(bool enabled);
   // Returns "fit window" flag
   bool isFitWindowEnabled();
+  bool canAutoFitOnConnect();
 
   // Sets request shape updates flag
   void requestShapeUpdates(bool requestFlag);
@@ -171,7 +172,7 @@ public:
   // Deserialize connection configuration from storage.
   // Return true if was no errors during deserializing,
   // false otherwise.
-  bool loadFromStorage(SettingsManager *sm);
+  bool loadFromStorage(SettingsManager *sm, bool preserveStoredScale = false);
 private:
   // FIXME: Move this method away from here.
   int gcd(int a, int b) const;
@@ -232,6 +233,7 @@ protected:
   bool m_requestSharedSession;
 
   bool m_fitWindow;
+  bool m_hasExplicitScale;
   bool m_requestShapeUpdates;
   bool m_ignoreShapeUpdates;
 

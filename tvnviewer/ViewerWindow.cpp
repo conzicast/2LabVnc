@@ -74,6 +74,7 @@ ViewerWindow::ViewerWindow(WindowsApplication *application,
   m_dsktWnd(&m_logWriter, conConf),
   m_isConnected(false),
   m_sizeIsChanged(false),
+  m_initialScaleChecked(false),
   m_hooksEnabledFirstTime(true),
   m_requiresReconnect(false),
   m_stopped(false)
@@ -182,8 +183,9 @@ void ViewerWindow::enableUserElements()
   int scale = m_conConf->getScaleNumerator() * 100 / m_conConf->getScaleDenominator();
   m_toolbar.enableButton(IDS_TB_SCALEOUT, scale > m_standardScale[0]);
   m_toolbar.enableButton(IDS_TB_SCALEIN, scale < m_standardScale[m_standardScale.size() - 1]);
-  if (m_conConf->isFitWindowEnabled()) {
-    m_toolbar.checkButton(IDS_TB_SCALEAUTO, true);
+  const bool fitWindow = m_conConf->isFitWindowEnabled();
+  m_toolbar.checkButton(IDS_TB_SCALEAUTO, fitWindow);
+  if (fitWindow) {
     m_toolbar.enableButton(IDS_TB_SCALE100, true);
   } else {
     m_toolbar.enableButton(IDS_TB_SCALE100, scale != 100);
@@ -1094,7 +1096,7 @@ void ViewerWindow::onBell()
   MessageBeep(MB_ICONASTERISK);
 }
 
-Rect ViewerWindow::calculateDefaultSize()
+Rect ViewerWindow::calculateDefaultSize(bool *desktopFits)
 {
   // Get work area.
   Rect defaultRect;
@@ -1114,26 +1116,26 @@ Rect ViewerWindow::calculateDefaultSize()
     defaultRect.fromWindowsRect(&desktopRc);
   }
 
-  int widthDesktop  = defaultRect.getWidth();
-  int heightDesktop = defaultRect.getHeight();
-
-  Rect viewerRect = m_dsktWnd.getViewerGeometry();
-  int serverWidth = viewerRect.getWidth();
-  int serverHeight = viewerRect.getHeight();
-
-  if (serverWidth < widthDesktop && serverHeight < heightDesktop) {
+  const int workWidth = defaultRect.getWidth();
+  const int workHeight = defaultRect.getHeight();
+  const Rect viewerRect = m_dsktWnd.getViewerGeometry();
+  const int toolbarHeight = m_toolbar.isVisible() ? m_toolbar.getHeight() - 1 : 0;
+  RECT windowRect = { 0, 0, viewerRect.getWidth(), viewerRect.getHeight() + toolbarHeight };
+  if (!AdjustWindowRectEx(&windowRect, getStyle(), FALSE, getExStyle())) {
     int borderWidth, borderHeight;
     getBorderSize(&borderWidth, &borderHeight);
-    int totalWidth     = serverWidth  + borderWidth;
-    int totalHeight    = serverHeight + borderHeight + 1;
-    if (m_toolbar.isVisible()) {
-      totalHeight += m_toolbar.getHeight();
-    }
-    defaultRect.setHeight(totalHeight);
-    defaultRect.setWidth(totalWidth);
-    defaultRect.move((widthDesktop - totalWidth) / 2,
-                     (heightDesktop - totalHeight) / 2);
+    windowRect.right += borderWidth;
+    windowRect.bottom += borderHeight;
   }
+
+  const int requiredWidth = windowRect.right - windowRect.left;
+  const int requiredHeight = windowRect.bottom - windowRect.top;
+  *desktopFits = requiredWidth <= workWidth && requiredHeight <= workHeight;
+  const int width = min(requiredWidth, workWidth);
+  const int height = min(requiredHeight, workHeight);
+  defaultRect.setWidth(width);
+  defaultRect.setHeight(height);
+  defaultRect.move((workWidth - width) / 2, (workHeight - height) / 2);
   return defaultRect;
 }
 
@@ -1218,17 +1220,30 @@ bool ViewerWindow::isStopped() const
 
 void ViewerWindow::adjustWindowSize()
 {
+  const Rect framebuffer = m_dsktWnd.getFrameBufferGeometry();
+  const bool hasDesktop = framebuffer.getWidth() > 0 && framebuffer.getHeight() > 0;
+
   // If size isn't changed by user, then adjust size.
   if (!m_sizeIsChanged) {
-    Rect defaultSize = calculateDefaultSize();
-    bool defaultSizeIsChanged = defaultSize.getWidth() != m_rcNormal.getWidth() ||
-                                defaultSize.getHeight() != m_rcNormal.getHeight();
-    // If size is changed, isn't full screen, if window isn't maximized,
-    // then set new position and size.
-    if (!m_isFullScr && defaultSizeIsChanged) {
-      m_rcNormal = defaultSize;
-      setPosition(m_rcNormal.left, m_rcNormal.top);
-      setSize(m_rcNormal.getWidth(), m_rcNormal.getHeight());
+    if (!m_isFullScr && hasDesktop) {
+      bool desktopFits;
+      const Rect defaultSize = calculateDefaultSize(&desktopFits);
+
+      // The framebuffer arrives asynchronously. Choose startup zoom once it is available.
+      if (m_isConnected && !m_initialScaleChecked) {
+        m_initialScaleChecked = true;
+        if (!desktopFits && m_conConf->canAutoFitOnConnect()) {
+          m_conConf->fitWindow(true);
+          applySettings();
+        }
+      }
+
+      if (defaultSize.getWidth() != m_rcNormal.getWidth() ||
+          defaultSize.getHeight() != m_rcNormal.getHeight()) {
+        m_rcNormal = defaultSize;
+        setPosition(m_rcNormal.left, m_rcNormal.top);
+        setSize(m_rcNormal.getWidth(), m_rcNormal.getHeight());
+      }
     }
 
     // This is done for keyboard hooks to work.
